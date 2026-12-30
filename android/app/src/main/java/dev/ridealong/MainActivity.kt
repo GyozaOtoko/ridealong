@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,7 +27,7 @@ import java.util.concurrent.Executors
 /**
  * The car screen (Android Auto, parked only). Shows this phone's latest preview
  * from the bundled viewer page, which gets new previews pushed over Supabase
- * Realtime. Nothing is loaded from any other website except a preview link.
+ * Realtime. HTML previews can run their own scripts, sealed off from the viewer.
  */
 open class MainActivity : Activity() {
     /** The car screen hides the system bars; the phone version keeps them. */
@@ -38,6 +39,29 @@ open class MainActivity : Activity() {
     private lateinit var message: TextView
     private var webView: WebView? = null
     private var server: Server? = null
+
+    /** The last preview froze or crashed the viewer, so show it without scripts. */
+    private var still = false
+    private var lastAnswer = 0L
+
+    /** A preview's script can loop forever and block new previews. Notice, and restart the viewer. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val view = webView ?: return
+            if (SystemClock.uptimeMillis() - lastAnswer > FROZEN_MS) {
+                view.webViewRenderProcess?.terminate()   // continues in onRenderProcessGone
+                return
+            }
+            view.evaluateJavascript("1") { lastAnswer = SystemClock.uptimeMillis() }
+            main.postDelayed(this, CHECK_MS)
+        }
+    }
+
+    private fun startWatchdog() {
+        main.removeCallbacks(watchdog)
+        lastAnswer = SystemClock.uptimeMillis()
+        main.post(watchdog)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,6 +133,8 @@ open class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
                 override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
                     root.removeView(v); v.destroy(); webView = null
+                    still = true
+                    main.removeCallbacks(watchdog)
                     main.postDelayed(retry, 2_000)
                     return true
                 }
@@ -118,6 +144,7 @@ open class MainActivity : Activity() {
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         message.visibility = View.GONE
         view.loadDataWithBaseURL(BASE_URL, viewerHtml(server, device), "text/html", "utf-8", null)
+        startWatchdog()
     }
 
     private fun viewerHtml(server: Server, device: Device): String {
@@ -129,7 +156,9 @@ open class MainActivity : Activity() {
             .put("deviceId", device.id)
             .put("deviceSecret", device.secret)
             .put("channelKey", device.channelKey)
+            .put("still", still)
             .toString()
+            .also { still = false }
             .replace("<", "\\u003c")                       // keeps "</script>" out of the page
         val html = assets.open("viewer.html").bufferedReader().use { it.readText() }
         val js = assets.open("viewer.js").bufferedReader().use { it.readText() }
@@ -150,7 +179,7 @@ open class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        webView?.onResume()
+        webView?.let { it.onResume(); startWatchdog() }
         hideSystemBars()
         // The address was changed on the phone since this screen was opened.
         if (DeviceStore(this).server() != server) {
@@ -159,7 +188,7 @@ open class MainActivity : Activity() {
             start()
         }
     }
-    override fun onPause() { webView?.onPause(); super.onPause() }
+    override fun onPause() { main.removeCallbacks(watchdog); webView?.onPause(); super.onPause() }
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         io.shutdownNow()
@@ -168,6 +197,9 @@ open class MainActivity : Activity() {
     }
 
     private companion object {
+        const val CHECK_MS = 3_000L
+        const val FROZEN_MS = 12_000L
+
         // A name that can never resolve, so the viewer page has no real origin of its own.
         const val BASE_URL = "https://ridealong.invalid/"
     }

@@ -89,8 +89,9 @@ it's safe to share.
   tokens that change on every use. Reusing an old refresh token or authorization code
   ends that whole sign-in.
 - Wrong pairing codes, client registrations and new phones are rate limited.
-- The car screen loads nothing from other sites except a preview link. HTML previews
-  run in a sandbox with no scripts. The app asks only for internet access.
+- The app loads nothing from other sites except what a preview uses: a link, or images and
+  fonts. HTML previews can run their own scripts, but in a sealed frame that can't read your
+  phone's secret, reach your database or fetch data. The app asks only for internet access.
 
 ## Tests
 

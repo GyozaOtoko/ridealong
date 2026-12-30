@@ -131,8 +131,19 @@
     };
   }
 
+  // HTML previews may run their own scripts, but in a sealed frame: "allow-scripts" without
+  // "allow-same-origin" keeps them away from this page and its device secret, and the policy
+  // below blocks network requests, outside scripts and nested frames. It must come first in
+  // the page, so nothing in the preview can run before it. Never add "allow-same-origin".
+  const HTML_SANDBOX = "allow-scripts";
+  const HTML_POLICY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+    "img-src blob: data: https:; font-src data: https:; media-src blob: data:; base-uri 'none'; form-action 'none'";
+  function sealedPage(html) {
+    return `<!doctype html><meta http-equiv="Content-Security-Policy" content="${HTML_POLICY}">${html}`;
+  }
+
   root.createRidealongViewer = createViewer;
-  if (typeof module !== "undefined") module.exports = { createViewer };
+  if (typeof module !== "undefined") module.exports = { createViewer, sealedPage, HTML_SANDBOX };
 
   // ---- Page glue (skipped under tests) ----
   if (typeof document === "undefined" || !root.RIDEALONG) return;
@@ -142,6 +153,9 @@
   const ageEl = document.getElementById("age");
   let objectUrl = null;
   let createdAt = null;
+  // Set after a preview froze the viewer: show that one without scripts, so it can't do it again.
+  let stillNext = root.RIDEALONG.still === true;
+  let stillVersion = null;
 
   function status(text) {
     bar.hidden = true;
@@ -166,19 +180,24 @@
   }
   function show(p) {
     if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+    if (stillNext) { stillNext = false; stillVersion = p.version; }
+    const still = p.version === stillVersion;
     let node;
     if (p.type === "image" && p.data) {
       objectUrl = URL.createObjectURL(toBlob(p.data, p.mime || "image/png"));
       node = document.createElement("img"); node.alt = p.title || "Preview"; node.src = objectUrl;
     } else if (p.type === "html" && p.html) {
-      node = document.createElement("iframe"); node.setAttribute("sandbox", ""); node.srcdoc = p.html;
+      node = document.createElement("iframe"); node.setAttribute("sandbox", still ? "" : HTML_SANDBOX);
+      node.srcdoc = sealedPage(p.html);
+    } else if (p.type === "link" && still) {
+      status("This page stopped responding, so it was closed."); return;
     } else if (p.type === "link" && /^https:\/\//.test(p.url || "")) {
       node = document.createElement("iframe");
       node.setAttribute("sandbox", "allow-scripts allow-same-origin");
       node.referrerPolicy = "no-referrer"; node.src = p.url;
     } else { status("This preview can't be shown."); return; }
     stage.replaceChildren(node);
-    titleEl.textContent = p.title || "";
+    titleEl.textContent = (p.title || "") + (still && p.type === "html" ? " (still view: it stopped responding)" : "");
     createdAt = new Date(p.created_at);
     bar.hidden = false;
     tick();

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { createViewer } = require("../app/src/main/assets/viewer.js");
+const { createViewer, sealedPage, HTML_SANDBOX } = require("../app/src/main/assets/viewer.js");
 
 const cfg = { supabaseUrl: "https://proj.supabase.co/", supabaseKey: "sb_publishable_x",
   deviceId: "dev-1", deviceSecret: "s".repeat(64), channelKey: "abc" };
@@ -107,4 +107,14 @@ test("takes a preview off the screen when it expires", async () => {
   assert.ok(t, "an expiry timer was set");
   t.fn();
   assert.equal(h.renders.at(-1).kind, "welcome");
+});
+
+test("runs html previews in a sealed frame", () => {
+  assert.equal(HTML_SANDBOX, "allow-scripts"); // never with allow-same-origin
+  const page = sealedPage("<!doctype html><html><head><script>x()</script></head></html>");
+  assert.ok(page.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy"'));
+  assert.ok(page.indexOf("Content-Security-Policy") < page.indexOf("<script>"));
+  const policy = page.match(/content="([^"]*)"/)[1];
+  assert.match(policy, /default-src 'none'/);
+  assert.doesNotMatch(policy, /connect-src|frame-src|unsafe-eval|script-src[^;]*https/);
 });
