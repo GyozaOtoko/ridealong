@@ -1,0 +1,24 @@
+# Secrets: never commit these
+preview.properties
+ridealong.properties
+keystore.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+
+# Built apps
+*.apk
+*.aab
+
+# Local tools and build output
+jdk-*/
+node_modules/
+.vercel/
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml

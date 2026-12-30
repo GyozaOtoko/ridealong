@@ -1,0 +1,12 @@
+{
+  "name": "ridealong-mcp",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Ridealong's remote MCP connector: a code-only OAuth sign-in and the show_preview tool. Runs as Vercel Functions.",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

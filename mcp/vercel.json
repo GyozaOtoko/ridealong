@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/well-known?doc=resource" },
+    { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "/api/well-known?doc=resource" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "/api/well-known?doc=server" },
+    { "source": "/.well-known/oauth-authorization-server/(.*)", "destination": "/api/well-known?doc=server" },
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/authorize", "destination": "/api/authorize" },
+    { "source": "/token", "destination": "/api/token" },
+    { "source": "/register", "destination": "/api/register" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" }
+      ]
+    }
+  ]
+}
