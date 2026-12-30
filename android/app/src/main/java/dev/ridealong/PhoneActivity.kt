@@ -37,16 +37,20 @@ class PhoneActivity : Activity() {
     private lateinit var linkButton: Button
     private lateinit var agentsList: LinearLayout
     private var codeExpires: Instant? = null
+    /** The agents linked when the code was made. Using the code always adds a new one. */
+    private var linkedBeforeCode = emptySet<String>()
+    private var shownAgents: List<LinkedAgent>? = null
+    private var visible = false
+    private var checking = false
     private val countdown = object : Runnable {
         override fun run() {
             val left = codeExpires?.let { Duration.between(Instant.now(), it).seconds } ?: return
             if (left <= 0) {
-                codeBox.visibility = View.GONE
-                codeExpires = null
-                linkButton.isEnabled = true
+                hideCode()
                 return
             }
             codeHint.text = getString(R.string.code_hint, left / 60, left % 60)
+            if (visible && left % CHECK_SECONDS == 0L) device?.let { refreshAgents(it) }
             main.postDelayed(this, 1000)
         }
     }
@@ -65,7 +69,13 @@ class PhoneActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        visible = true
         device?.let { refreshAgents(it) }
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -97,9 +107,14 @@ class PhoneActivity : Activity() {
         val d = device ?: return
         linkButton.isEnabled = false
         io.execute {
-            val result = runCatching { RidealongApi.createPairingCode(server, d) }
+            // Making a code cancels the older one, so an agent added after this list used this code.
+            val result = runCatching {
+                RidealongApi.createPairingCode(server, d) to RidealongApi.listLinkedAgents(server, d)
+            }
             main.post {
-                result.onSuccess { code ->
+                result.onSuccess { (code, agents) ->
+                    linkedBeforeCode = agents.map { it.id }.toSet()
+                    showAgents(d, agents)
                     codeText.text = code.code.chunked(4).joinToString(" ")
                     codeExpires = OffsetDateTime.parse(code.expiresAt).toInstant()
                     codeBox.visibility = View.VISIBLE
@@ -114,24 +129,41 @@ class PhoneActivity : Activity() {
         }
     }
 
+    /** The code was used or has expired: put it away and offer a new one. */
+    private fun hideCode() {
+        main.removeCallbacks(countdown)
+        codeBox.visibility = View.GONE
+        codeExpires = null
+        linkButton.isEnabled = true
+    }
+
     /** The server no longer knows this phone (for example, the project was reset). */
     private fun resetDevice() {
         store.clearDevice()
         device = null
+        hideCode()
         loadDevice()
     }
 
     private fun refreshAgents(d: Device) {
+        if (checking) return
+        checking = true
         io.execute {
             val result = runCatching { RidealongApi.listLinkedAgents(server, d) }
             main.post {
-                result.onSuccess { showAgents(d, it) }
+                checking = false
+                result.onSuccess { agents ->
+                    showAgents(d, agents)
+                    if (codeExpires != null && agents.any { it.id !in linkedBeforeCode }) hideCode()
+                }
                     .onFailure { e -> if (e is ApiException && e.unknownDevice) resetDevice() }
             }
         }
     }
 
     private fun showAgents(d: Device, agents: List<LinkedAgent>) {
+        if (agents == shownAgents) return   // don't rebuild buttons someone may be tapping
+        shownAgents = agents
         agentsList.removeAllViews()
         if (agents.isEmpty()) {
             agentsList.addView(text(getString(R.string.no_agents), 16f, Color.GRAY))
@@ -236,4 +268,9 @@ class PhoneActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        /** How often to check whether the code on screen has been used. */
+        const val CHECK_SECONDS = 3L
+    }
 }
