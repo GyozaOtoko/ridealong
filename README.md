@@ -48,9 +48,9 @@ or newer for the car screen (the phone screens work from Android 12).
    Vercel address, such as `https://your-name.vercel.app`), `SUPABASE_URL` and
    `SUPABASE_KEY`, as in `mcp/.env.example`, and deploy. Turn off Vercel Authentication
    for the project, or agents can't reach it.
-3. **App:** download the APK from this repository's Releases page, or
-   [build it yourself](#build-the-app-yourself). Copy it to your phone and open it to
-   install, then paste your project URL and publishable key when the app asks.
+3. **App:** install the [ready-made APK](#install-the-ready-made-app) or
+   [build it yourself](#build-the-app-yourself), then enter your project URL and
+   publishable key when the app asks.
 4. **Car:** turn on developer mode in Android Auto's settings (tap **Version**
    repeatedly), then **Unknown sources** in its developer settings. Look for Ridealong in
    **Customize launcher**. On some phones and Android Auto versions, apps that weren't
@@ -64,6 +64,23 @@ Then ask your agent something like "show me that logo on Ridealong".
 
 To use another Supabase project later, tap **Change** at the bottom of the app.
 The saved URL and key stay hidden until you tap the eye next to them.
+
+## Install the ready-made app
+
+The APK on this repository's [Releases](../../releases) page has no address or key built
+in, so it works with any copy you set up above.
+
+1. On your phone, open the latest release and download `app-release.apk`.
+2. Open the file. If Android asks, allow your browser or file manager to install apps,
+   then tap **Install**.
+3. Open Ridealong. On first launch it asks for your Supabase **project URL** and
+   **publishable** key. Paste them and tap **Connect**. The app saves them only once it
+   reaches your project.
+4. Carry on with the **Car** and **Link an agent** steps above, using your own
+   connector's address.
+
+To update, install the newer APK from Releases over the old one. Your setup and linked
+agents stay.
 
 ## Build the app yourself
 
@@ -79,7 +96,13 @@ inside Android Studio.
 The first makes your signing key. Back up `ridealong.jks` and `keystore.properties`: you
 need them to update the app later. The app is then at
 `android/app/build/outputs/apk/release/app-release.apk`. It has no address built in, so
-it's safe to share.
+it's safe to share, and it shows the same setup screen as the ready-made one.
+
+**Optional, for your own phone only:** to skip the setup screen, copy
+`ridealong.properties.example` to `ridealong.properties`, fill in your project URL and
+publishable key, and run `.\gradlew assemblePersonal`. The app is then at
+`android/app/build/outputs/apk/personal/app-personal.apk`. It has your address built in,
+so don't share it.
 
 ## Security choices
 
